@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- SPF `exp=` explanations (RFC 7208 6.2): when `check_host()` returns `fail`, the explanation TXT record of the
+  record that decided the result is fetched and its macros expanded (including the explanation-only `%{c}`, `%{r}`
+  and `%{t}`). As the RFC requires, the `exp` of an included record is never used, and after a `redirect` the target's
+  `exp` replaces the original one. DNS errors, missing or multiple TXT records and invalid macros give no explanation
+  and never change the result; the lookup is not counted toward the limits. `EvalResult` gains `explanation` (also
+  in its JSON), `check_host()` gains keyword arguments `receiver` and `timestamp`, and the `spf.ip_not_authorized`
+  finding quotes the explanation.
 - DMARCbis tags are validated: `np=` (none/quarantine/reject), `psd=` (y/n/u) and `t=` (y/n). New findings
   `dmarc.np_none` (non-existent subdomains left open next to an enforcing policy), `dmarc.testing` (`t=y` makes
   receivers apply the policy one level lower) and `dmarc.psd` (`psd=y` on an ordinary domain). The DMARC data in
