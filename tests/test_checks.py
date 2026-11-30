@@ -88,6 +88,17 @@ def test_spf_sending_ip_evaluation(zone):
     assert [e["result"] for e in res.data["evaluations"]] == ["pass", "fail"]
 
 
+def test_spf_sending_ip_evaluation_shows_explanation():
+    zones = {
+        "example.com": {"TXT": ["v=spf1 ip4:192.0.2.0/24 -all exp=why.example.com"]},
+        "why.example.com": {"TXT": ["%{i} may not send mail for %{d}"]},
+    }
+    res = check_spf(make_ctx(zones, sending_ips=["203.0.113.1"]))
+    finding = next(f for f in res.findings if f.code == "spf.ip_not_authorized")
+    assert 'Receivers will be told: "203.0.113.1 may not send mail for example.com"' in finding.message
+    assert res.data["evaluations"][0]["explanation"] == "203.0.113.1 may not send mail for example.com"
+
+
 # -- DKIM ------------------------------------------------------------------------------------------------------------
 
 

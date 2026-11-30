@@ -298,6 +298,66 @@ def test_check_host_errors():
     assert "void" in check_host(StaticResolver(voids), "192.0.2.1", "example.com").reason
 
 
+EXP_ZONE = {
+    "example.com": {"TXT": ["v=spf1 ip4:192.0.2.0/24 include:_inc.example.com -all exp=explain._spf.%{d}"]},
+    "explain._spf.example.com": {
+        "TXT": [["%{i} is not one of %{d}'s ", "designated mail servers (%{c}, %{r}, %{t})."]]
+    },
+    "_inc.example.com": {"TXT": ["v=spf1 -ip4:198.51.100.0/24 ip4:203.0.113.0/24 ?all exp=inc-explain.example.com"]},
+    "inc-explain.example.com": {"TXT": ["from the include"]},
+    "redir.example.com": {"TXT": ["v=spf1 redirect=example.com exp=redir-explain.example.com"]},
+    "redir-explain.example.com": {"TXT": ["from the redirecting domain"]},
+    "broken-exp.example.com": {"TXT": ["v=spf1 -all exp=bad.example.com"]},
+    "bad.example.com": {"TXT": ["bad %{x} macro"]},
+    "many-exp.example.com": {"TXT": ["v=spf1 -all exp=two.example.com"]},
+    "two.example.com": {"TXT": ["first", "second"]},
+    "missing-exp.example.com": {"TXT": ["v=spf1 -all exp=nothing.example.com"]},
+    "down-exp.example.com": {"TXT": ["v=spf1 -all exp=down.example.com"]},
+    "down.example.com": {"error": "timeout"},
+    "soft-exp.example.com": {"TXT": ["v=spf1 ~all exp=explain._spf.example.com"]},
+}
+
+
+def test_check_host_exp_explanation():
+    r = StaticResolver(EXP_ZONE)
+    ev = check_host(r, "198.51.100.7", "example.com", receiver="mx.receiver.example", timestamp=1700000000)
+    assert ev.result == "fail" and ev.mechanism == "-all"
+    # TXT character-strings are joined without a space, and c, r and t are allowed in explanations
+    assert ev.explanation == (
+        "198.51.100.7 is not one of example.com's designated mail servers "
+        "(198.51.100.7, mx.receiver.example, 1700000000)."
+    )
+    assert ev.lookups == 1  # the exp lookup is not counted
+    assert ev.to_dict()["explanation"] == ev.explanation
+
+
+def test_check_host_exp_only_for_fail():
+    r = StaticResolver(EXP_ZONE)
+    assert check_host(r, "192.0.2.1", "example.com").explanation is None  # pass
+    soft = check_host(r, "192.0.2.1", "soft-exp.example.com")
+    assert soft.result == "softfail" and soft.explanation is None
+
+
+def test_check_host_exp_from_include_and_redirect():
+    r = StaticResolver(EXP_ZONE)
+    # 6.2: the exp of an included record is never used; the include only matches or not.
+    ev = check_host(r, "198.51.100.7", "example.com", timestamp=0)
+    assert ev.explanation and "include" not in ev.explanation
+    # 6.2: after a redirect, the exp of the original domain is not used, the target's one is.
+    redir = check_host(r, "198.51.100.7", "redir.example.com", timestamp=0)
+    assert redir.result == "fail"
+    assert redir.explanation is not None and redir.explanation.startswith("198.51.100.7 is not one of example.com's")
+
+
+@pytest.mark.parametrize(
+    "domain", ["broken-exp.example.com", "many-exp.example.com", "missing-exp.example.com", "down-exp.example.com"]
+)
+def test_check_host_exp_problems_give_no_explanation(domain):
+    ev = check_host(StaticResolver(EXP_ZONE), "192.0.2.1", domain)
+    assert ev.result == "fail"
+    assert ev.explanation is None
+
+
 def test_check_host_stops_at_first_match():
     ev = check_host(StaticResolver(chain_zone(12)), "192.0.2.0", "example.com")
     assert ev.lookups == 1  # the first include matched (ip4:192.0.2.0) before the limit

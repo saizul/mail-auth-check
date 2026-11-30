@@ -61,7 +61,8 @@ broken.example: score 41/100 (grade F), 7 error(s), 8 warning(s)
   include/redirect tree, void lookups (more than 2 is a permerror), the 10-name limit of `mx`, include and redirect
   loops, includes without an SPF record, multiple records, `+all` / `?all` / no `all`, `redirect` ignored next to
   `all`, terms after `all`, `ptr`, very broad `ip4`/`ip6` ranges, and a real `check_host()` evaluation (with macro
-  expansion) for the sending IPs you pass with `--ip`.
+  expansion) for the sending IPs you pass with `--ip`. For a `fail`, the `exp=` explanation receivers would show is
+  fetched and expanded (RFC 7208 6.2) and included in the finding and the JSON `explanation` field.
 - **SPF flattening** (`flatten-spf`): proposes records that replace includes, `a` and `mx` with merged `ip4`/`ip6`
   ranges (split into chained includes when too long), and checks them with `check_host()` against the current policy
   before printing them.
@@ -403,8 +404,8 @@ build.
   multi-label suffixes (`co.uk`, `com.bd`, `com.au`, ...), not the full Public Suffix List. Use `--org-domain` when it
   matters.
 - DNSSEC is not validated; use a validating resolver with `--nameserver` if you need it.
-- `check_host()` implements every mechanism and macro, but `exp=` explanations are not fetched, and the `p` macro
-  expands to `unknown`.
+- `check_host()` implements every mechanism and macro, but the `p` macro expands to `unknown`, and in `exp=`
+  explanations `%{r}` is `unknown` unless the library caller passes `receiver=`.
 - The SPF lookup count for terms with macros is counted but not followed.
 - The MTA-STS check uses the system's certificate store and does not check the certificates of your MX hosts (that
   needs an SMTP STARTTLS connection).

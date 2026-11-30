@@ -183,9 +183,10 @@ def check_spf(ctx: CheckContext) -> CheckResult:
             if ev.result == "pass":
                 res.ok("spf.ip_pass", f"{ip}: pass ({ev.reason}).")
             elif ev.result in ("fail", "softfail", "neutral", "none"):
+                explained = f' Receivers will be told: "{ev.explanation}"' if ev.explanation else ""
                 res.error(
                     "spf.ip_not_authorized",
-                    f"{ip}: {ev.result} ({ev.reason}).",
+                    f"{ip}: {ev.result} ({ev.reason}).{explained}",
                     f"Add the sender to the SPF record, e.g. 'ip4:{ip}' or its provider's include.",
                 )
             else:
